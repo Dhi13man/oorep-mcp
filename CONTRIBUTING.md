@@ -68,6 +68,10 @@ npm test
 
 ### Development Workflow
 
+Use `npm run typecheck` and `npm run build` to run TypeScript 7. Both scripts
+select the `typescript7` alias explicitly because both compiler versions expose
+`tsc`. Keep TypeScript 6 installed for `typescript-eslint` until it supports 7.
+
 ```bash
 # Run in development mode (with auto-reload)
 npm run dev
