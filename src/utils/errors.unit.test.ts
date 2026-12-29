@@ -397,3 +397,13 @@ describe('sanitizeError', () => {
     expect(sanitized.message).toBe('An unexpected error occurred while processing your request');
   });
 });
+
+describe('sanitizeError applied twice', () => {
+  it('sanitizeError when already sanitized then keeps the message', () => {
+    const once = sanitizeError(new NetworkError('HTTP 401: Missing session.', 401));
+
+    expect(sanitizeError(once).message).toBe(
+      'Network error: HTTP 401: Missing session. (HTTP 401)'
+    );
+  });
+});

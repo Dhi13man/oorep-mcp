@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Every tool failed with HTTP 401 because OOREP now requires a session. The
+  client takes the anonymous session cookies from the site's front page and
+  renews them once on a 401 (#144).
+- Tool errors now report the HTTP status and the API message instead of the
+  generic "unexpected error".
+
 ## [1.2.6] - 2026-11-05
 
 ### Dependencies

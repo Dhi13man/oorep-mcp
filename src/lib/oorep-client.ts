@@ -148,6 +148,16 @@ async function fetchWithTimeout(
 }
 
 /**
+ * Build an error carrying the real HTTP status and the API's plain-text message
+ */
+async function toHttpError(response: Response): Promise<NetworkError> {
+  const body = (await response.text().catch(() => '')).trim();
+  // HTML error pages are noise to the caller; fall back to the status text
+  const detail = body && !body.startsWith('<') ? body.slice(0, 200) : response.statusText;
+  return new NetworkError(`HTTP ${response.status}: ${detail}`, response.status);
+}
+
+/**
  * Sleep utility for retry backoff
  */
 function sleep(ms: number): Promise<void> {
@@ -219,28 +229,25 @@ export class OOREPHttpClient {
     await this.sessionInitPromise;
   }
 
+  /**
+   * Obtain the anonymous session cookies the site gives every visitor
+   */
   private async bootstrapSession(): Promise<void> {
-    const url = new URL(`${this.baseUrl}/api/available_remedies`);
-    url.searchParams.set('limit', '1');
+    const url = `${this.baseUrl}/`;
 
-    this.logger.debug('Initializing OOREP session', { url: url.toString() });
+    this.logger.debug('Initializing OOREP session', { url });
 
     const response = await fetchWithTimeout(
-      url.toString(),
+      url,
       {
         method: 'GET',
-        headers: this.getDefaultHeaders(),
+        headers: { ...this.getDefaultHeaders(), Accept: 'text/html' },
       },
       this.timeoutMs
     );
 
     if (!response.ok) {
-      const errorText = await response.text().catch(() => 'Unknown session init error');
-      throw new NetworkError(
-        `Failed to initialize OOREP session (HTTP ${response.status})`,
-        response.status,
-        new Error(errorText)
-      );
+      throw await toHttpError(response);
     }
 
     // Only store cookies from successful session initialization
@@ -310,12 +317,7 @@ export class OOREPHttpClient {
       }
 
       if (!response.ok) {
-        const errorText = await response.text().catch(() => 'Unknown error');
-        throw new NetworkError(
-          `HTTP ${response.status}: ${response.statusText}`,
-          response.status,
-          new Error(errorText)
-        );
+        throw await toHttpError(response);
       }
 
       // Only store cookies from successful responses
@@ -335,7 +337,11 @@ export class OOREPHttpClient {
         );
       }
     } catch (error) {
+      // A rejected session does not recover by repeating the request
+      const unauthorized =
+        error instanceof NetworkError && (error.statusCode === 401 || error.statusCode === 403);
       if (
+        !unauthorized &&
         retryCount < this.maxRetries &&
         (error instanceof NetworkError || error instanceof TimeoutError)
       ) {
