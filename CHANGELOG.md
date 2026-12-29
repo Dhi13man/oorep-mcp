@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.7] - 2026-12-30
+
 ### Fixed
 
 - Every tool failed with HTTP 401 because OOREP now requires a session. The
@@ -14,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   renews them once on a 401 (#144).
 - Tool errors now report the HTTP status and the API message instead of the
   generic "unexpected error".
+
+### Dependencies
+
+- **Runtime**: Bumped `@modelcontextprotocol/sdk` from ^1.32.2 to ^1.32.3 (#145).
 
 ## [1.2.6] - 2026-11-05
 
