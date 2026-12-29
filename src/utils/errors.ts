@@ -95,31 +95,40 @@ export class NotFoundError extends OOREPError {
 }
 
 /**
+ * Marks an error whose message is already safe, so a second pass keeps it
+ */
+class SanitizedError extends Error {}
+
+/**
  * Sanitizes errors before exposing to users
  * Hides internal implementation details
  */
 export function sanitizeError(error: unknown): Error {
-  if (error instanceof ValidationError || error instanceof RateLimitError) {
+  if (
+    error instanceof ValidationError ||
+    error instanceof RateLimitError ||
+    error instanceof SanitizedError
+  ) {
     // Safe to expose these errors to users
     return error;
   }
 
   if (error instanceof NotFoundError) {
-    return new Error(`${error.resourceType} not found: ${error.resourceName}`);
+    return new SanitizedError(`${error.resourceType} not found: ${error.resourceName}`);
   }
 
   if (error instanceof NetworkError) {
-    return new Error(
+    return new SanitizedError(
       `Network error: ${error.message}${error.statusCode ? ` (HTTP ${error.statusCode})` : ''}`
     );
   }
 
   if (error instanceof OOREPAPIError) {
-    return new Error(`OOREP API error: ${error.apiMessage || error.message}`);
+    return new SanitizedError(`OOREP API error: ${error.apiMessage || error.message}`);
   }
 
   if (error instanceof OOREPError) {
-    return new Error(`An error occurred: ${error.message}`);
+    return new SanitizedError(`An error occurred: ${error.message}`);
   }
 
   // Handle Zod validation errors
@@ -136,5 +145,5 @@ export function sanitizeError(error: unknown): Error {
   }
 
   // Generic unknown error
-  return new Error('An unexpected error occurred while processing your request');
+  return new SanitizedError('An unexpected error occurred while processing your request');
 }

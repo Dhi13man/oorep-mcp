@@ -62,7 +62,7 @@ describe('OOREPHttpClient', () => {
       await mockClient.lookupRepertory({ symptom: 'test' });
 
       expect(mockFetch).toHaveBeenCalledTimes(2);
-      expect(mockFetch.mock.calls[0][0]).toContain('/api/available_remedies');
+      expect(mockFetch.mock.calls[0][0]).toBe('https://test.oorep.com/');
     });
 
     it('lookupRepertory when remoteUser configured then sends X-Remote-User header', async () => {
@@ -132,8 +132,8 @@ describe('OOREPHttpClient', () => {
       ]);
 
       // Verify only one session initialization occurred
-      const sessionInitCalls = mockFetch.mock.calls.filter((call) =>
-        call[0].includes('/api/available_remedies?limit=1')
+      const sessionInitCalls = mockFetch.mock.calls.filter(
+        (call) => call[0] === 'https://test.oorep.com/'
       );
       expect(sessionInitCalls).toHaveLength(1);
     });
@@ -1134,6 +1134,72 @@ describe('OOREPHttpClient', () => {
       const result = await mockClient.getAvailableMateriaMedicas();
 
       expect(result).toEqual([]);
+    });
+  });
+
+  describe('anonymous session', () => {
+    const PAYLOAD = JSON.stringify([{ id: 1, nameAbbrev: 'Acon.', nameLong: 'Aconitum' }]);
+    const UNAUTHORIZED = 'Missing session. Please reload the application page.';
+    const page = (sid: string) =>
+      new Response('<html></html>', {
+        headers: [
+          ['set-cookie', `PLAY_SESSION=${sid}; Path=/; HttpOnly`],
+          ['set-cookie', 'csrfCookie=c; Path=/'],
+        ],
+      });
+    const cookieOf = (call: number) => mockFetch.mock.calls[call][1].headers.Cookie;
+
+    it('getAvailableRemedies when first call then takes cookies from the site page', async () => {
+      mockFetch.mockResolvedValueOnce(page('a')).mockResolvedValueOnce(new Response(PAYLOAD));
+
+      await mockClient.getAvailableRemedies();
+
+      expect(mockFetch.mock.calls[0][0]).toBe('https://test.oorep.com/');
+      expect(cookieOf(1)).toBe('PLAY_SESSION=a; csrfCookie=c');
+    });
+
+    it('getAvailableRemedies when session expired then renews it once', async () => {
+      mockFetch
+        .mockResolvedValueOnce(page('old'))
+        .mockResolvedValueOnce(new Response(UNAUTHORIZED, { status: 401 }))
+        .mockResolvedValueOnce(page('new'))
+        .mockResolvedValueOnce(new Response(PAYLOAD));
+
+      await expect(mockClient.getAvailableRemedies()).resolves.toHaveLength(1);
+
+      expect(cookieOf(3)).toBe('PLAY_SESSION=new; csrfCookie=c');
+    });
+
+    it('getAvailableRemedies when renewed session is rejected then reports status and message', async () => {
+      mockFetch
+        .mockResolvedValueOnce(page('old'))
+        .mockResolvedValueOnce(new Response(UNAUTHORIZED, { status: 401 }))
+        .mockResolvedValueOnce(page('new'))
+        .mockResolvedValueOnce(new Response(UNAUTHORIZED, { status: 401 }));
+
+      await expect(mockClient.getAvailableRemedies()).rejects.toMatchObject({
+        statusCode: 401,
+        message: `HTTP 401: ${UNAUTHORIZED}`,
+      });
+      expect(mockFetch).toHaveBeenCalledTimes(4);
+    });
+
+    it('getAvailableRemedies when server errors then reports status and message', async () => {
+      vi.useFakeTimers();
+      mockFetch.mockImplementation((url: string) =>
+        Promise.resolve(
+          url.endsWith('.com/') ? page('a') : new Response('Database down', { status: 500 })
+        )
+      );
+
+      const result = expect(mockClient.getAvailableRemedies()).rejects.toMatchObject({
+        statusCode: 500,
+        message: 'HTTP 500: Database down',
+      });
+      await vi.runAllTimersAsync();
+
+      await result;
+      vi.useRealTimers();
     });
   });
 });
